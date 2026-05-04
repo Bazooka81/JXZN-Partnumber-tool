@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>无锡巨蟹物料号速查工具</title>
+    <script src="xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-light: #dbeafe;
+            --primary-dark: #1d4ed8;
+            --success: #059669;
+            --success-light: #d1fae5;
+            --success-dark: #047857;
+            --warning: #d97706;
+            --warning-light: #fef3c7;
+            --danger: #dc2626;
+            --danger-light: #fee2e2;
+            --gray-50: #f9fafb;
+            --gray-100: #f3f4f6;
+            --gray-200: #e5e7eb;
+            --gray-300: #d1d5db;
+            --gray-400: #9ca3af;
+            --gray-500: #6b7280;
+            --gray-600: #4b5563;
+            --gray-700: #374151;
+            --gray-800: #1f2937;
+            --gray-900: #111827;
+            --shadow-sm: 0 1px 2px 0 rgba(0,0,0,0.05);
+            --shadow: 0 1px 3px 0 rgba(0,0,0,0.1), 0 1px 2px -1px rgba(0,0,0,0.1);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
+            --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -4px rgba(0,0,0,0.1);
+            --radius: 8px;
+            --radius-lg: 12px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+            background: var(--gray-50);
+            color: var(--gray-800);
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
+            color: white;
+            padding: 24px 20px;
+            text-align: center;
+            box-shadow: var(--shadow-md);
+            position: relative;
+        }
+        .header h1 { font-size: 24px; font-weight: 600; letter-spacing: 0.5px; }
+        .header p { margin-top: 6px; opacity: 0.85; font-size: 13px; }
+        .admin-link {
+            position: absolute;
+            top: 50%;
+            right: 20px;
+            transform: translateY(-50%);
+            color: white;
+            text-decoration: none;
+            font-size: 13px;
+            opacity: 0.8;
+            padding: 6px 14px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: var(--radius);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .admin-link:hover { opacity: 1; background: rgba(255,255,255,0.1); }
+
+        .stats-bar {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            padding: 16px 20px;
+            background: white;
+            border-bottom: 1px solid var(--gray-200);
+        }
+        .stat-item { text-align: center; }
+        .stat-value { font-size: 22px; font-weight: 700; color: var(--primary); }
+        .stat-label { font-size: 12px; color: var(--gray-500); margin-top: 2px; }
+
+        .notice-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 20px;
+            background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 100%);
+            border-bottom: 2px solid #f59e0b;
+        }
+        .notice-icon { font-size: 22px; color: #d97706; flex-shrink: 0; }
+        .notice-content { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+        .notice-text { font-size: 14px; font-weight: 600; color: #92400e; }
+        .notice-version {
+            font-size: 13px; color: #b45309;
+            background: rgba(245, 158, 11, 0.15);
+            padding: 3px 12px; border-radius: 4px;
+            font-family: "SF Mono", Monaco, monospace;
+        }
+        .notice-inv-version {
+            font-size: 13px; color: #047857;
+            background: rgba(5, 150, 105, 0.12);
+            padding: 3px 12px; border-radius: 4px;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+
+        .tabs {
+            display: flex; gap: 4px;
+            background: var(--gray-100); padding: 4px;
+            border-radius: var(--radius-lg);
+            margin-bottom: 24px; width: fit-content;
+        }
+        .tab {
+            padding: 10px 24px; border-radius: var(--radius);
+            font-size: 14px; font-weight: 500;
+            cursor: pointer; border: none;
+            background: transparent; color: var(--gray-600);
+            transition: all 0.2s;
+        }
+        .tab:hover { color: var(--gray-800); }
+        .tab.active { background: white; color: var(--primary); box-shadow: var(--shadow-sm); }
+
+        .panel { display: none; }
+        .panel.active { display: block; }
+
+        .search-card {
+            background: white;
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
+        }
+        .search-label { font-size: 14px; font-weight: 500; color: var(--gray-700); margin-bottom: 10px; display: block; }
+        .search-row { display: flex; gap: 12px; position: relative; }
+        .search-input-wrapper { flex: 1; position: relative; }
+        .search-input {
+            width: 100%; padding: 12px 16px;
+            border: 2px solid var(--gray-200); border-radius: var(--radius);
+            font-size: 15px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            outline: none;
+        }
+        .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-light); }
+        .btn {
+            padding: 12px 28px; border: none; border-radius: var(--radius);
+            font-size: 14px; font-weight: 500;
+            cursor: pointer; transition: all 0.2s;
+            white-space: nowrap;
+            display: inline-flex; align-items: center; gap: 6px;
+        }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-secondary { background: var(--gray-100); color: var(--gray-700); }
+        .btn-secondary:hover { background: var(--gray-200); }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: var(--success-dark); }
+
+        .suggestions {
+            position: absolute; top: 100%; left: 0; right: 0;
+            background: white; border: 1px solid var(--gray-200);
+            border-radius: 0 0 var(--radius) var(--radius);
+            box-shadow: var(--shadow-lg);
+            max-height: 360px; overflow-y: auto;
+            z-index: 100; display: none;
+        }
+        .suggestions.show { display: block; }
+        .suggestion-item {
+            padding: 10px 16px; cursor: pointer;
+            border-bottom: 1px solid var(--gray-100);
+            transition: background 0.15s;
+        }
+        .suggestion-item:hover, .suggestion-item.highlight { background: var(--primary-light); }
+        .suggestion-main { display: flex; justify-content: space-between; align-items: center; }
+        .suggestion-code { font-weight: 600; color: var(--gray-800); font-size: 14px; }
+        .suggestion-name { color: var(--gray-500); font-size: 13px; margin-left: 8px; }
+        .suggestion-meta { color: var(--gray-400); font-size: 12px; }
+        .suggestion-spec { font-size: 12px; color: var(--gray-400); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .no-results { padding: 20px; text-align: center; color: var(--gray-400); font-size: 14px; }
+
+        .results-card { background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow); overflow: hidden; }
+        .results-header {
+            padding: 16px 20px; background: var(--gray-50);
+            border-bottom: 1px solid var(--gray-200);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .results-title { font-size: 15px; font-weight: 600; color: var(--gray-800); }
+        .results-count { font-size: 13px; color: var(--gray-500); background: var(--gray-200); padding: 3px 12px; border-radius: 20px; }
+
+        .parent-info { padding: 16px 20px; background: var(--primary-light); border-bottom: 1px solid var(--gray-200); }
+        .parent-info-row { display: flex; gap: 24px; flex-wrap: wrap; }
+        .parent-info-item { display: flex; align-items: center; gap: 6px; }
+        .parent-info-label { font-size: 12px; color: var(--gray-500); }
+        .parent-info-value { font-size: 14px; font-weight: 600; color: var(--gray-800); }
+
+        .toolbar { padding: 12px 20px; background: var(--gray-50); border-bottom: 1px solid var(--gray-200); display: flex; gap: 10px; }
+        .table-container { overflow-x: auto; max-height: 600px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { position: sticky; top: 0; z-index: 10; }
+        th { background: var(--gray-100); padding: 12px 16px; text-align: left; font-size: 12px; font-weight: 600; color: var(--gray-600); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--gray-200); }
+        td { padding: 12px 16px; font-size: 13px; border-bottom: 1px solid var(--gray-100); }
+        tbody tr:hover { background: var(--gray-50); }
+        .td-code { font-family: "SF Mono", Monaco, monospace; font-weight: 600; color: var(--primary-dark); font-size: 13px; }
+        .td-name { color: var(--gray-800); }
+        .td-spec { color: var(--gray-500); font-size: 12px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .td-qty { font-weight: 600; color: var(--success); }
+        .td-unit { color: var(--gray-500); font-size: 12px; }
+        .td-version { background: var(--warning-light); color: var(--warning); padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .td-type { background: var(--success-light); color: var(--success); padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+        .td-type.optional { background: var(--warning-light); color: var(--warning); }
+        .td-inv-zero { color: var(--gray-400); }
+        .td-inv-has { font-weight: 600; color: var(--success); }
+        .td-wh { font-size: 12px; color: var(--gray-600); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+
+        .empty-state { text-align: center; padding: 60px 20px; color: var(--gray-400); }
+        .empty-state-icon { font-size: 48px; margin-bottom: 16px; }
+        .empty-state-text { font-size: 15px; }
+
+        .footer { text-align: center; padding: 20px; font-size: 12px; color: var(--gray-400); }
+        @media (max-width: 768px) {
+            .stats-bar { gap: 20px; }
+            .search-row { flex-direction: column; }
+            .btn { width: 100%; }
+            .admin-link { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>无锡巨蟹物料号速查工具</h1>
+        <p>用友ERP物料清单数据 &middot; 支持母件查子件、子件反查母件</p>
+        <a href="admin.html" class="admin-link">&#9881; 数据管理</a>
+    </div>
+
+    <div class="notice-bar">
+        <div class="notice-icon">&#9432;</div>
+        <div class="notice-content">
+            <div class="notice-text">数据库每周更新一次，准确物料数据请查询ERP</div>
+            <div class="notice-version" id="noticeVersion">数据版本：-</div>
+            <div class="notice-inv-version" id="noticeInvVersion" style="display:none;">库存信息：-</div>
+        </div>
+    </div>
+
+    <div class="stats-bar">
+        <div class="stat-item"><div class="stat-value" id="statParents">-</div><div class="stat-label">母件数量</div></div>
+        <div class="stat-item"><div class="stat-value" id="statChildren">-</div><div class="stat-label">子件编码数</div></div>
+        <div class="stat-item"><div class="stat-value" id="statRelations">-</div><div class="stat-label">关联记录</div></div>
+    </div>
+
+    <div class="container">
+        <div class="tabs">
+            <button class="tab active" data-tab="parent">母件查子件</button>
+            <button class="tab" data-tab="child">子件反查母件</button>
+        </div>
+
+        <!-- 母件查子件 -->
+        <div class="panel active" id="panel-parent">
+            <div class="search-card">
+                <label class="search-label">输入母件编码、名称或规格说明</label>
+                <div class="search-row">
+                    <div class="search-input-wrapper">
+                        <input type="text" class="search-input" id="parentInput"
+                               placeholder="请输入母件编码(如 8202000023)、名称关键字或规格说明..."
+                               autocomplete="off">
+                        <div class="suggestions" id="parentSuggestions"></div>
+                    </div>
+                    <button class="btn btn-primary" id="btnQueryParent">查询</button>
+                    <button class="btn btn-secondary" id="btnClearParent">清空</button>
+                </div>
+            </div>
+
+            <div class="results-card" id="parentResults" style="display:none;">
+                <div class="results-header">
+                    <span class="results-title" id="parentResultsTitle">子件清单</span>
+                    <span class="results-count" id="parentResultsCount">0 条</span>
+                </div>
+                <div class="parent-info" id="parentInfo"></div>
+                <div class="toolbar">
+                    <button class="btn btn-success" id="btnExportParent" style="padding:8px 16px;font-size:13px;">
+                        <span>&#11123;</span> 导出Excel
+                    </button>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead><tr>
+                            <th style="width:50px">序号</th>
+                            <th>子件编码</th><th>子件名称</th><th>规格说明</th>
+                            <th style="width:80px">数量</th><th style="width:60px">单位</th><th style="width:70px">类型</th>
+                            <th style="width:100px">仓库编码</th><th style="width:70px">可用量</th><th style="width:70px">现存量</th>
+                        </tr></thead>
+                        <tbody id="parentResultsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 子件反查母件 -->
+        <div class="panel" id="panel-child">
+            <div class="search-card">
+                <label class="search-label">输入子件编码、名称或规格说明</label>
+                <div class="search-row">
+                    <div class="search-input-wrapper">
+                        <input type="text" class="search-input" id="childInput"
+                               placeholder="请输入子件编码(如 406000178)、名称关键字或规格说明..."
+                               autocomplete="off">
+                        <div class="suggestions" id="childSuggestions"></div>
+                    </div>
+                    <button class="btn btn-primary" id="btnQueryChild">查询</button>
+                    <button class="btn btn-secondary" id="btnClearChild">清空</button>
+                </div>
+            </div>
+
+            <div class="results-card" id="childResults" style="display:none;">
+                <div class="results-header">
+                    <span class="results-title">引用该子件的母件清单</span>
+                    <span class="results-count" id="childResultsCount">0 个母件</span>
+                </div>
+                <div class="parent-info" id="childInfo"></div>
+                <div class="toolbar">
+                    <button class="btn btn-success" id="btnExportChild" style="padding:8px 16px;font-size:13px;">
+                        <span>&#11123;</span> 导出Excel
+                    </button>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead><tr>
+                            <th style="width:50px">序号</th>
+                            <th>母件编码</th><th>母件名称</th><th>规格说明</th>
+                            <th style="width:80px">版本</th><th style="width:80px">BOM类型</th>
+                            <th style="width:100px">仓库编码</th><th style="width:70px">可用量</th><th style="width:70px">现存量</th>
+                        </tr></thead>
+                        <tbody id="childResultsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">无锡巨蟹物料号速查工具 &middot; 数据来源于用友ERP导出 &middot; 数据版本 <span id="footerVersion">-</span></div>
+
+    <!-- 动态加载 bom_data.js，加时间戳避免浏览器缓存 -->
+    <script id="dataLoader"></script>
+    <script>
+        (function() {
+            var s = document.getElementById('dataLoader');
+            s.src = 'bom_data.js?v=' + Date.now();
+        })();
+    </script>
+
+    <script>
+    // 应用主逻辑 - 等待 bom_data.js 加载完成后自动执行
+    (function waitForData() {
+        if (typeof BOM_DATA === 'undefined') {
+            setTimeout(waitForData, 50);
+            return;
+        }
+
+        // 数据解构
+        var PL = BOM_DATA.pl;
+        var CL = BOM_DATA.cl;
+        var CN = BOM_DATA.cn || {};
+        var CS = BOM_DATA.cs || {};
+        var BC = BOM_DATA.bc;
+        var CP = BOM_DATA.cp;
+        var INV = BOM_DATA.iv || {}; // 库存数据 {code: [warehouseList, available, current]}
+        var IVV = BOM_DATA.ivv || ''; // 库存版本
+
+        // 版本号
+        var version = BOM_DATA.ver || '未知';
+        document.getElementById('noticeVersion').textContent = '数据版本：' + version;
+        document.getElementById('footerVersion').textContent = version;
+        if (IVV) {
+            var invEl = document.getElementById('noticeInvVersion');
+            invEl.textContent = '库存信息：' + IVV;
+            invEl.style.display = 'inline-block';
+        }
+
+        // 统计
+        var totalRelations = 0;
+        for (var ck in BC) totalRelations += BC[ck].length;
+        document.getElementById('statParents').textContent = PL.length.toLocaleString();
+        document.getElementById('statChildren').textContent = CL.length.toLocaleString();
+        document.getElementById('statRelations').textContent = totalRelations.toLocaleString();
+
+        // 搜索索引
+        var parentSearchIndex = PL.map(function(p, idx) {
+            return { code: p[0], name: p[1], spec: p[2], version: p[3], type: p[4], childCount: p[5], idx: idx,
+                     searchKey: (p[0] + ' ' + p[1] + ' ' + p[2]).toLowerCase() };
+        });
+        var childSearchIndex = CL.map(function(code) {
+            return { code: code, name: CN[code] || '', spec: CS[code] || '',
+                     searchKey: (code + ' ' + (CN[code] || '') + ' ' + (CS[code] || '')).toLowerCase() };
+        });
+
+        // 辅助：获取库存信息HTML
+        function getInvHtml(code) {
+            var inv = INV[code];
+            if (!inv) {
+                return { wh: '<span class="td-inv-zero">-</span>', av: '<span class="td-inv-zero">0</span>', cur: '<span class="td-inv-zero">0</span>' };
+            }
+            var whStr = inv[0] || '-';
+            var avVal = inv[1] || 0;
+            var curVal = inv[2] || 0;
+            var cls = (avVal > 0 || curVal > 0) ? 'td-inv-has' : 'td-inv-zero';
+            return {
+                wh: '<span class="td-wh" title="' + whStr + '">' + whStr + '</span>',
+                av: '<span class="' + cls + '">' + avVal + '</span>',
+                cur: '<span class="' + cls + '">' + curVal + '</span>'
+            };
+        }
+
+        // Tab切换
+        document.querySelectorAll('.tab').forEach(function(tab) {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+                document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+                tab.classList.add('active');
+                document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // 搜索建议
+        function showSuggestions(input, suggestionsEl, items, onSelect, maxItems) {
+            var value = input.value.trim().toLowerCase();
+            if (!value) { suggestionsEl.classList.remove('show'); return; }
+            var matches = [];
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].searchKey.indexOf(value) !== -1) {
+                    matches.push({ item: items[i], index: i });
+                    if (matches.length >= maxItems) break;
+                }
+            }
+            if (matches.length === 0) {
+                suggestionsEl.innerHTML = '<div class="no-results">无匹配结果</div>';
+                suggestionsEl.classList.add('show');
+                return;
+            }
+            suggestionsEl.innerHTML = matches.map(function(m) {
+                var code = highlightMatch(m.item.code, value);
+                var name = highlightMatch(m.item.name || '', value);
+                var spec = highlightMatch(m.item.spec || '', value);
+                var meta = m.item.version ? ('版本' + m.item.version) : (m.item.childCount !== undefined ? m.item.childCount + '个子件' : '');
+                return '<div class="suggestion-item" data-index="' + m.index + '">' +
+                    '<div class="suggestion-main"><div><span class="suggestion-code">' + code + '</span>' +
+                    (name ? '<span class="suggestion-name">' + name + '</span>' : '') + '</div>' +
+                    '<span class="suggestion-meta">' + meta + '</span></div>' +
+                    (spec ? '<div class="suggestion-spec">' + spec + '</div>' : '') + '</div>';
+            }).join('');
+            suggestionsEl.querySelectorAll('.suggestion-item').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    onSelect(items[parseInt(el.dataset.index)]);
+                    suggestionsEl.classList.remove('show');
+                });
+            });
+            suggestionsEl.classList.add('show');
+        }
+
+        function highlightMatch(text, query) {
+            if (!text) return '';
+            var idx = text.toLowerCase().indexOf(query);
+            if (idx === -1) return esc(text);
+            return esc(text.substring(0, idx)) +
+                '<mark style="background:#fde047;color:#92400e;padding:1px 2px;border-radius:2px;">' +
+                esc(text.substring(idx, idx + query.length)) + '</mark>' +
+                esc(text.substring(idx + query.length));
+        }
+        function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+
+        // ========== 母件查子件 ==========
+        var parentInput = document.getElementById('parentInput');
+        var parentSuggestions = document.getElementById('parentSuggestions');
+        var parentDebounce;
+
+        parentInput.addEventListener('input', function() {
+            clearTimeout(parentDebounce);
+            parentDebounce = setTimeout(function() {
+                showSuggestions(parentInput, parentSuggestions, parentSearchIndex, function(item) {
+                    parentInput.value = item.code;
+                    queryParent(item.code);
+                }, 15);
+            }, 150);
+        });
+        parentInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { parentSuggestions.classList.remove('show'); queryParent(parentInput.value.trim()); }
+            else if (e.key === 'Escape') parentSuggestions.classList.remove('show');
+        });
+        document.getElementById('btnQueryParent').addEventListener('click', function() { queryParent(parentInput.value.trim()); });
+        document.getElementById('btnClearParent').addEventListener('click', function() {
+            parentInput.value = '';
+            document.getElementById('parentResults').style.display = 'none';
+        });
+
+        var currentParentResult = null;
+
+        function queryParent(code) {
+            if (!code) return;
+            parentSuggestions.classList.remove('show');
+            var item = parentSearchIndex.find(function(p) { return p.code === code; });
+            if (!item) {
+                var matches = parentSearchIndex.filter(function(p) { return p.searchKey.indexOf(code.toLowerCase()) !== -1; });
+                if (matches.length > 0) item = matches[0];
+            }
+            if (!item) { alert('未找到母件: ' + code); return; }
+
+            var components = BC[item.code] || [];
+            currentParentResult = { parent: item, components: components };
+
+            document.getElementById('parentInfo').innerHTML =
+                '<div class="parent-info-row">' +
+                '<div class="parent-info-item"><span class="parent-info-label">母件编码</span><span class="parent-info-value">' + item.code + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">母件名称</span><span class="parent-info-value">' + (item.name || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">规格说明</span><span class="parent-info-value">' + (item.spec || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">版本</span><span class="parent-info-value">' + (item.version || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">BOM类型</span><span class="parent-info-value">' + (item.type || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">子件数量</span><span class="parent-info-value">' + components.length + ' 个</span></div>' +
+                '</div>';
+
+            var tbody = document.getElementById('parentResultsBody');
+            if (components.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px;color:#9ca3af;">该母件下无子件</td></tr>';
+            } else {
+                tbody.innerHTML = components.map(function(c, i) {
+                    var typeClass = c[5] === '可选件' ? 'optional' : '';
+                    var inv = getInvHtml(c[0]);
+                    return '<tr><td>' + (i+1) + '</td><td class="td-code">' + c[0] + '</td>' +
+                        '<td class="td-name">' + (c[1] || '-') + '</td>' +
+                        '<td class="td-spec" title="' + (c[2] || '') + '">' + (c[2] || '-') + '</td>' +
+                        '<td class="td-qty">' + c[3] + '</td><td class="td-unit">' + (c[4] || '-') + '</td>' +
+                        '<td><span class="td-type ' + typeClass + '">' + (c[5] || '标准件') + '</span></td>' +
+                        '<td>' + inv.wh + '</td><td>' + inv.av + '</td><td>' + inv.cur + '</td></tr>';
+                }).join('');
+            }
+            document.getElementById('parentResultsTitle').textContent = '母件 ' + item.code + ' 的子件清单';
+            document.getElementById('parentResultsCount').textContent = components.length + ' 条';
+            document.getElementById('parentResults').style.display = 'block';
+        }
+
+        // 导出母件子件清单
+        document.getElementById('btnExportParent').addEventListener('click', function() {
+            if (!currentParentResult) return;
+            var parent = currentParentResult.parent;
+            var components = currentParentResult.components;
+            var rows = components.map(function(c, i) {
+                var inv = INV[c[0]];
+                return {
+                    '序号': i + 1, '子件编码': c[0], '子件名称': c[1] || '', '规格说明': c[2] || '',
+                    '数量': c[3], '单位': c[4] || '', '类型': c[5] || '标准件',
+                    '仓库编码': inv ? inv[0] : '-', '可用量': inv ? inv[1] : 0, '现存量': inv ? inv[2] : 0
+                };
+            });
+            var ws = XLSX.utils.json_to_sheet(rows);
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, '子件清单');
+            XLSX.writeFile(wb, 'BOM_' + parent.code + '_' + (parent.name || '') + '_子件清单.xlsx');
+        });
+
+        // ========== 子件反查母件 ==========
+        var childInput = document.getElementById('childInput');
+        var childSuggestions = document.getElementById('childSuggestions');
+        var childDebounce;
+
+        childInput.addEventListener('input', function() {
+            clearTimeout(childDebounce);
+            childDebounce = setTimeout(function() {
+                showSuggestions(childInput, childSuggestions, childSearchIndex, function(item) {
+                    childInput.value = item.code;
+                    queryChild(item.code);
+                }, 15);
+            }, 150);
+        });
+        childInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { childSuggestions.classList.remove('show'); queryChild(childInput.value.trim()); }
+            else if (e.key === 'Escape') childSuggestions.classList.remove('show');
+        });
+        document.getElementById('btnQueryChild').addEventListener('click', function() { queryChild(childInput.value.trim()); });
+        document.getElementById('btnClearChild').addEventListener('click', function() {
+            childInput.value = '';
+            document.getElementById('childResults').style.display = 'none';
+        });
+
+        var currentChildResult = null;
+
+        function queryChild(code) {
+            if (!code) return;
+            childSuggestions.classList.remove('show');
+            var childCode = code;
+            var childName = CN[code] || '';
+            var childSpec = CS[code] || '';
+            if (!CP[code]) {
+                var match = childSearchIndex.find(function(c) { return c.searchKey.indexOf(code.toLowerCase()) !== -1; });
+                if (match) { childCode = match.code; childName = match.name; childSpec = match.spec; }
+            }
+            var parents = CP[childCode];
+            if (!parents || parents.length === 0) { alert('未找到子件: ' + code); return; }
+
+            currentChildResult = { childCode: childCode, childName: childName, childSpec: childSpec, parents: parents };
+
+            document.getElementById('childInfo').innerHTML =
+                '<div class="parent-info-row">' +
+                '<div class="parent-info-item"><span class="parent-info-label">子件编码</span><span class="parent-info-value">' + childCode + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">子件名称</span><span class="parent-info-value">' + (childName || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">规格说明</span><span class="parent-info-value">' + (childSpec || '-') + '</span></div>' +
+                '<div class="parent-info-item"><span class="parent-info-label">被引用次数</span><span class="parent-info-value">' + parents.length + ' 个母件</span></div>' +
+                '</div>';
+
+            var tbody = document.getElementById('childResultsBody');
+            tbody.innerHTML = parents.map(function(p, i) {
+                var parentData = parentSearchIndex.find(function(pp) { return pp.code === p[0]; });
+                var bomType = parentData ? parentData.type : '-';
+                var inv = getInvHtml(p[0]);
+                return '<tr><td>' + (i+1) + '</td><td class="td-code">' + p[0] + '</td>' +
+                    '<td class="td-name">' + (p[1] || '-') + '</td>' +
+                    '<td class="td-spec" title="' + (p[2] || '') + '">' + (p[2] || '-') + '</td>' +
+                    '<td><span class="td-version">' + (p[3] || '-') + '</span></td>' +
+                    '<td><span class="td-type">' + bomType + '</span></td>' +
+                    '<td>' + inv.wh + '</td><td>' + inv.av + '</td><td>' + inv.cur + '</td></tr>';
+            }).join('');
+            document.getElementById('childResultsCount').textContent = parents.length + ' 个母件';
+            document.getElementById('childResults').style.display = 'block';
+        }
+
+        // 导出子件母件清单
+        document.getElementById('btnExportChild').addEventListener('click', function() {
+            if (!currentChildResult) return;
+            var rows = currentChildResult.parents.map(function(p, i) {
+                var inv = INV[p[0]];
+                return {
+                    '序号': i + 1, '母件编码': p[0], '母件名称': p[1] || '', '规格说明': p[2] || '', '版本': p[3] || '',
+                    '仓库编码': inv ? inv[0] : '-', '可用量': inv ? inv[1] : 0, '现存量': inv ? inv[2] : 0
+                };
+            });
+            var ws = XLSX.utils.json_to_sheet(rows);
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, '引用母件清单');
+            XLSX.writeFile(wb, '子件_' + currentChildResult.childCode + '_' + (currentChildResult.childName || '') + '_引用母件清单.xlsx');
+        });
+
+        // 点击外部关闭建议
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.search-input-wrapper')) {
+                parentSuggestions.classList.remove('show');
+                childSuggestions.classList.remove('show');
+            }
+        });
+
+    })(); // waitForData end
+    </script>
+</body>
+</html>

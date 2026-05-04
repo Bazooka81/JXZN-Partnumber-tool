@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>无锡巨蟹物料号速查 - 数据管理</title>
+    <script src="xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --primary-light: #dbeafe;
+            --success: #059669;
+            --success-light: #d1fae5;
+            --danger: #dc2626;
+            --danger-light: #fee2e2;
+            --warning: #d97706;
+            --warning-light: #fef3c7;
+            --gray-50: #f9fafb;
+            --gray-100: #f3f4f6;
+            --gray-200: #e5e7eb;
+            --gray-300: #d1d5db;
+            --gray-400: #9ca3af;
+            --gray-500: #6b7280;
+            --gray-600: #4b5563;
+            --gray-700: #374151;
+            --gray-800: #1f2937;
+            --radius: 8px;
+            --radius-lg: 12px;
+            --shadow: 0 1px 3px 0 rgba(0,0,0,0.1);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+            background: var(--gray-50);
+            color: var(--gray-800);
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%);
+            color: white;
+            padding: 24px 20px;
+            text-align: center;
+            position: relative;
+        }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header p { margin-top: 6px; opacity: 0.8; font-size: 13px; }
+        .back-link {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            text-decoration: none;
+            font-size: 13px;
+            opacity: 0.8;
+        }
+        .back-link:hover { opacity: 1; }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 24px 20px;
+        }
+        .card {
+            background: white;
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow);
+            padding: 24px;
+            margin-bottom: 20px;
+        }
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--gray-800);
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--gray-100);
+        }
+        .step {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+            padding: 14px;
+            background: var(--gray-50);
+            border-radius: var(--radius);
+            border-left: 4px solid var(--primary);
+        }
+        .step-num {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+        .step-body { flex: 1; }
+        .step-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+        .step-desc { font-size: 13px; color: var(--gray-500); line-height: 1.6; }
+
+        .upload-zone {
+            border: 2px dashed var(--gray-300);
+            border-radius: var(--radius-lg);
+            padding: 32px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--gray-50);
+        }
+        .upload-zone:hover { border-color: var(--primary); background: var(--primary-light); }
+        .upload-zone.dragover { border-color: var(--primary); background: var(--primary-light); }
+        .upload-icon { font-size: 40px; margin-bottom: 10px; }
+        .upload-text { font-size: 14px; color: var(--gray-600); margin-bottom: 6px; }
+        .upload-hint { font-size: 12px; color: var(--gray-400); }
+        input[type="file"] { display: none; }
+
+        .file-info {
+            margin-top: 12px;
+            padding: 10px 14px;
+            background: var(--primary-light);
+            border-radius: var(--radius);
+            font-size: 13px;
+            color: var(--gray-700);
+            display: none;
+        }
+        .file-info.show { display: block; }
+
+        .progress-area { display: none; margin-top: 16px; }
+        .progress-area.show { display: block; }
+        .progress-bar {
+            height: 6px;
+            background: var(--gray-200);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--primary-dark));
+            border-radius: 3px;
+            transition: width 0.3s;
+            width: 0%;
+        }
+        .progress-text { font-size: 12px; color: var(--gray-500); margin-top: 6px; text-align: center; }
+
+        .log-area {
+            display: none;
+            margin-top: 12px;
+            padding: 10px;
+            background: var(--gray-800);
+            border-radius: var(--radius);
+            max-height: 160px;
+            overflow-y: auto;
+        }
+        .log-area.show { display: block; }
+        .log-line { font-family: monospace; font-size: 12px; color: #4ade80; line-height: 1.8; }
+        .log-line.error { color: #f87171; }
+
+        .result-area {
+            display: none;
+            margin-top: 16px;
+            padding: 16px;
+            background: var(--success-light);
+            border-radius: var(--radius);
+            border: 1px solid #a7f3d0;
+        }
+        .result-area.show { display: block; }
+        .result-title { font-size: 15px; font-weight: 600; color: var(--success); margin-bottom: 10px; }
+        .result-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .result-stat { text-align: center; padding: 10px; background: white; border-radius: var(--radius); }
+        .result-stat-value { font-size: 18px; font-weight: 700; }
+        .result-stat-label { font-size: 12px; color: var(--gray-500); margin-top: 4px; }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: var(--radius);
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-success { background: var(--success); color: white; }
+        .btn-success:hover { background: #047857; }
+
+        .note {
+            margin-top: 12px;
+            padding: 12px;
+            background: var(--warning-light);
+            border-radius: var(--radius);
+            border-left: 4px solid var(--warning);
+            font-size: 13px;
+            color: var(--gray-700);
+            line-height: 1.6;
+        }
+        .note strong { color: var(--warning); }
+
+        .footer { text-align: center; padding: 20px; font-size: 12px; color: var(--gray-400); }
+
+        @media (max-width: 768px) {
+            .result-stats { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="index.html" class="back-link">&larr; 返回查询页面</a>
+        <h1>无锡巨蟹物料号速查 - 数据管理</h1>
+        <p>上传用友ERP导出的Excel，重新生成查询数据</p>
+    </div>
+
+    <div class="container">
+        <!-- BOM数据上传 -->
+        <div class="card">
+            <div class="card-title">步骤1：上传BOM物料清单Excel</div>
+            <div class="step">
+                <div class="step-num">1</div>
+                <div class="step-body">
+                    <div class="step-title">上传BOM物料清单</div>
+                    <div class="step-desc">从用友ERP导出的物料清单Excel，需包含 <strong>母件信息表</strong> 和 <strong>子件信息表</strong> Sheet</div>
+                </div>
+            </div>
+            <div class="upload-zone" id="uploadBom">
+                <div class="upload-icon">&#128194;</div>
+                <div class="upload-text">点击选择BOM物料清单Excel</div>
+                <div class="upload-hint">支持 .xlsx 格式</div>
+            </div>
+            <input type="file" id="fileBom" accept=".xlsx,.xls">
+            <div class="file-info" id="fileInfoBom"></div>
+            <div class="progress-area" id="progressBom">
+                <div class="progress-bar"><div class="progress-fill" id="fillBom"></div></div>
+                <div class="progress-text" id="textBom">准备处理...</div>
+            </div>
+            <div class="log-area" id="logBom"></div>
+        </div>
+
+        <!-- 库存数据上传 -->
+        <div class="card">
+            <div class="card-title">步骤2：上传库存现存量Excel（可选）</div>
+            <div class="step">
+                <div class="step-num">2</div>
+                <div class="step-body">
+                    <div class="step-title">上传库存现存量查询</div>
+                    <div class="step-desc">从用友ERP导出的现存量查询Excel，用于在查询结果中显示库存信息</div>
+                </div>
+            </div>
+            <div class="upload-zone" id="uploadInv">
+                <div class="upload-icon">&#128230;</div>
+                <div class="upload-text">点击选择库存现存量Excel</div>
+                <div class="upload-hint">支持 .xlsx 格式，文件名如：现存量查询_0503.xlsx</div>
+            </div>
+            <input type="file" id="fileInv" accept=".xlsx,.xls">
+            <div class="file-info" id="fileInfoInv"></div>
+            <div class="progress-area" id="progressInv">
+                <div class="progress-bar"><div class="progress-fill" id="fillInv"></div></div>
+                <div class="progress-text" id="textInv">准备处理...</div>
+            </div>
+            <div class="log-area" id="logInv"></div>
+        </div>
+
+        <!-- 生成结果 -->
+        <div class="card">
+            <div class="card-title">步骤3：生成数据文件</div>
+            <div class="step">
+                <div class="step-num">3</div>
+                <div class="step-body">
+                    <div class="step-title">合并生成最终数据文件</div>
+                    <div class="step-desc">将BOM数据与库存数据合并，生成 <code>bom_data.js</code> 文件</div>
+                </div>
+            </div>
+            <button class="btn btn-success" id="btnGenerate" style="margin-bottom:12px;" disabled>
+                <span>&#9881;</span> 请先上传BOM物料清单
+            </button>
+
+            <div class="result-area" id="resultArea">
+                <div class="result-title">数据处理完成!</div>
+                <div class="result-stats">
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rParents">-</div>
+                        <div class="result-stat-label">母件数量</div>
+                    </div>
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rChildren">-</div>
+                        <div class="result-stat-label">子件编码数</div>
+                    </div>
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rRelations">-</div>
+                        <div class="result-stat-label">关联记录</div>
+                    </div>
+                </div>
+                <div class="result-stats" style="margin-top:10px;">
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rInvRecords">-</div>
+                        <div class="result-stat-label">库存记录</div>
+                    </div>
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rInvCodes">-</div>
+                        <div class="result-stat-label">库存物料数</div>
+                    </div>
+                    <div class="result-stat">
+                        <div class="result-stat-value" id="rInvVer">-</div>
+                        <div class="result-stat-label">库存版本</div>
+                    </div>
+                </div>
+                <button class="btn btn-success" id="btnDownload">
+                    <span>&#11123;</span> 下载 bom_data.js
+                </button>
+            </div>
+
+            <div class="note" id="noteArea" style="display:none;">
+                <strong>提示：</strong>将下载的 <code>bom_data.js</code> 文件放到与 <code>index.html</code> 相同的目录下，覆盖旧文件即可完成数据更新。刷新查询页面即可使用最新数据。
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">无锡巨蟹物料号速查 &middot; 数据管理后台</div>
+
+    <script>
+    (function() {
+        'use strict';
+
+        // ===== 状态管理 =====
+        var bomData = null;      // BOM数据
+        var invData = null;      // 库存数据 {code: {wh, av, cur}}
+        var invVersion = '';     // 库存版本日期
+        var generatedJs = null;
+
+        // ===== 工具函数 =====
+        function setProgress(id, pct, text) {
+            document.getElementById('fill' + id).style.width = pct + '%';
+            document.getElementById('text' + id).textContent = text;
+        }
+        function addLog(id, msg, type) {
+            var area = document.getElementById('log' + id);
+            var line = document.createElement('div');
+            line.className = 'log-line' + (type ? ' ' + type : '');
+            line.textContent = msg;
+            area.appendChild(line);
+            area.scrollTop = area.scrollHeight;
+        }
+        function showFileInfo(id, name, size) {
+            var el = document.getElementById('fileInfo' + id);
+            el.classList.add('show');
+            el.innerHTML = '<strong>已选择：</strong>' + name + ' &nbsp;|&nbsp; ' + (size/1024).toFixed(1) + ' KB';
+        }
+        function setBtnState() {
+            var btn = document.getElementById('btnGenerate');
+            if (bomData) {
+                btn.disabled = false;
+                btn.innerHTML = '<span>&#9881;</span> 生成 bom_data.js';
+            } else {
+                btn.disabled = true;
+                btn.innerHTML = '<span>&#9881;</span> 请先上传BOM物料清单';
+            }
+        }
+
+        // ===== BOM上传 =====
+        setupUpload('Bom', function(file) {
+            if (!file.name.match(/\.(xlsx|xls)$/i)) { alert('请选择 .xlsx 或 .xls 文件'); return; }
+            bomData = null; // 重置
+            showFileInfo('Bom', file.name, file.size);
+            document.getElementById('progressBom').classList.add('show');
+            document.getElementById('logBom').classList.add('show');
+            document.getElementById('logBom').innerHTML = '';
+            setProgress('Bom', 5, '正在读取BOM文件...');
+            addLog('Bom', '文件: ' + file.name);
+
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    processBom(e.target.result, file.name);
+                } catch(err) {
+                    addLog('Bom', '错误: ' + err.message, 'error');
+                    setProgress('Bom', 0, '处理失败');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // ===== 库存上传 =====
+        setupUpload('Inv', function(file) {
+            if (!file.name.match(/\.(xlsx|xls)$/i)) { alert('请选择 .xlsx 或 .xls 文件'); return; }
+            showFileInfo('Inv', file.name, file.size);
+            document.getElementById('progressInv').classList.add('show');
+            document.getElementById('logInv').classList.add('show');
+            document.getElementById('logInv').innerHTML = '';
+            setProgress('Inv', 5, '正在读取库存文件...');
+            addLog('Inv', '文件: ' + file.name);
+
+            // 提取版本日期：现存量查询_0503.xlsx -> 2026年05月03日
+            var m = file.name.match(/(\d{2})(\d{2})/);
+            if (m) {
+                invVersion = '2026年' + m[1] + '月' + m[2] + '日';
+            } else {
+                invVersion = '';
+            }
+            addLog('Inv', '库存版本: ' + (invVersion || '未识别'));
+
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    processInv(e.target.result);
+                } catch(err) {
+                    addLog('Inv', '错误: ' + err.message, 'error');
+                    setProgress('Inv', 0, '处理失败');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function setupUpload(id, callback) {
+            var zone = document.getElementById('upload' + id);
+            var input = document.getElementById('file' + id);
+            zone.addEventListener('click', function() { input.click(); });
+            zone.addEventListener('dragover', function(e) { e.preventDefault(); zone.classList.add('dragover'); });
+            zone.addEventListener('dragleave', function() { zone.classList.remove('dragover'); });
+            zone.addEventListener('drop', function(e) {
+                e.preventDefault(); zone.classList.remove('dragover');
+                if (e.dataTransfer.files.length > 0) callback(e.dataTransfer.files[0]);
+            });
+            input.addEventListener('change', function(e) {
+                if (e.target.files.length > 0) callback(e.target.files[0]);
+            });
+        }
+
+        // ===== 解析BOM =====
+        function processBom(data, fileName) {
+            var wb = XLSX.read(new Uint8Array(data), { type: 'array' });
+            var sheets = wb.SheetNames;
+            addLog('Bom', 'Sheet: ' + sheets.join(', '));
+
+            if (!sheets.includes('母件信息表') || !sheets.includes('子件信息表')) {
+                throw new Error('缺少"母件信息表"或"子件信息表"');
+            }
+
+            // 提取BOM版本
+            var bomVer = '';
+            var vm = fileName.match(/(\d{4})\.xlsx$/i);
+            if (vm) bomVer = '2026' + vm[1];
+
+            setProgress('Bom', 15, '处理母件信息表...');
+            var bomRaw = XLSX.utils.sheet_to_json(wb.Sheets['母件信息表'], { header: 1, defval: '' });
+            addLog('Bom', '母件表行数: ' + bomRaw.length);
+
+            var bomDict = {};
+            var bomList = [];
+            for (var i = 6; i < bomRaw.length; i++) {
+                var row = bomRaw[i];
+                var id = String(row[2] || '').trim();
+                if (!id || id === '系统码' || !row[7]) continue;
+                var code = String(row[7]).trim();
+                var item = [code, String(row[8] || ''), String(row[10] || ''), String(row[26] || ''), String(row[5] || ''), 0];
+                bomList.push(item);
+                bomDict[id] = { code: code, name: item[1], spec: item[2], version: item[3], type: item[4], idx: bomList.length - 1 };
+            }
+            addLog('Bom', '有效母件: ' + bomList.length);
+
+            setProgress('Bom', 35, '处理子件信息表...');
+            var compRaw = XLSX.utils.sheet_to_json(wb.Sheets['子件信息表'], { header: 1, defval: '' });
+            addLog('Bom', '子件表行数: ' + compRaw.length);
+
+            var bomComp = {};
+            var childPar = {};
+            var childNameMap = {};
+            var childSpecMap = {};
+            var childCodeSet = new Set();
+
+            for (var j = 6; j < compRaw.length; j++) {
+                var crow = compRaw[j];
+                var cid = String(crow[2] || '').trim();
+                if (!cid || cid === '系统码') continue;
+                var bomId = String(crow[3] || '').trim();
+                var code = String(crow[7] || '').trim();
+                if (!code) continue;
+
+                var name = String(crow[8] || '').trim();
+                var spec = String(crow[11] || '').trim();
+                var qty = parseFloat(crow[10]) || 0;
+                var unit = String(crow[15] || '').trim();
+                var lineType = String(crow[5] || '').trim();
+
+                childCodeSet.add(code);
+                if (!childNameMap[code]) childNameMap[code] = name;
+                if (!childSpecMap[code]) childSpecMap[code] = spec;
+
+                var pInfo = bomDict[bomId];
+                if (pInfo) {
+                    var pCode = pInfo.code;
+                    if (!bomComp[pCode]) bomComp[pCode] = [];
+                    bomComp[pCode].push([code, name, spec, qty, unit, lineType]);
+
+                    if (!childPar[code]) childPar[code] = [];
+                    var exists = false;
+                    for (var k = 0; k < childPar[code].length; k++) {
+                        if (childPar[code][k][0] === pCode) { exists = true; break; }
+                    }
+                    if (!exists) {
+                        childPar[code].push([pCode, pInfo.name, pInfo.spec, pInfo.version]);
+                    }
+                }
+            }
+
+            // 更新childCount
+            for (var b = 0; b < bomList.length; b++) {
+                var pc = bomList[b][0];
+                bomList[b][5] = (bomComp[pc] || []).length;
+            }
+            var childCodeList = Array.from(childCodeSet).sort();
+
+            setProgress('Bom', 70, '构建索引...');
+
+            bomData = {
+                ver: bomVer,
+                pl: bomList,
+                cl: childCodeList,
+                cn: childNameMap,
+                cs: childSpecMap,
+                bc: bomComp,
+                cp: childPar
+            };
+
+            var totalRel = 0;
+            for (var c in bomComp) totalRel += bomComp[c].length;
+            addLog('Bom', '母件: ' + bomList.length + ', 子件编码: ' + childCodeList.length + ', 关联: ' + totalRel);
+            addLog('Bom', 'BOM版本: ' + bomVer);
+            setProgress('Bom', 100, '完成!');
+
+            setBtnState();
+            // 如果有库存数据，也允许直接生成
+            if (invData) {
+                document.getElementById('btnGenerate').innerHTML = '<span>&#9881;</span> 生成 bom_data.js（含库存）';
+            }
+        }
+
+        // ===== 解析库存 =====
+        function processInv(data) {
+            var wb = XLSX.read(new Uint8Array(data), { type: 'array' });
+            var sheetName = wb.SheetNames[0];
+            addLog('Inv', 'Sheet: ' + sheetName);
+
+            setProgress('Inv', 20, '解析库存数据...');
+            var raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+            addLog('Inv', '总行数: ' + raw.length);
+
+            // 找表头行：包含"物料编码"和"现存量"
+            var headerRow = -1;
+            var codeIdx = -1, whIdx = -1, curIdx = -1, avIdx = -1;
+            for (var i = 0; i < Math.min(10, raw.length); i++) {
+                var row = raw[i];
+                for (var c = 0; c < row.length; c++) {
+                    var cell = String(row[c] || '');
+                    if (cell.indexOf('物料编码') !== -1) codeIdx = c;
+                    if (cell.indexOf('仓库编码') !== -1) whIdx = c;
+                    if (cell.indexOf('现存量') !== -1 && cell.indexOf('可用') === -1) curIdx = c;
+                    if (cell.indexOf('可用量') !== -1) avIdx = c;
+                }
+                if (codeIdx !== -1 && curIdx !== -1) { headerRow = i; break; }
+            }
+
+            if (headerRow === -1) {
+                // 尝试已知列位置：0=仓库,1=名称,2=批号,3=仓库编码,4=现存量,5=可用量,6=分类,7=物料编码,8=规格
+                codeIdx = 7; whIdx = 3; curIdx = 4; avIdx = 5;
+                headerRow = 1;
+                addLog('Inv', '使用默认列位置 (code@7, wh@3, cur@4, av@5)');
+            } else {
+                addLog('Inv', '表头在第' + (headerRow+1) + '行, 物料编码@' + codeIdx + ', 仓库@' + whIdx + ', 现存量@' + curIdx + ', 可用量@' + avIdx);
+            }
+
+            invData = {};
+            var recordCount = 0;
+            for (var r = headerRow + 1; r < raw.length; r++) {
+                var row = raw[r];
+                var code = String(row[codeIdx] || '').trim();
+                if (!code) continue;
+
+                var wh = whIdx >= 0 ? String(row[whIdx] || '').trim() : '';
+                var cur = parseFloat(row[curIdx]) || 0;
+                var av = avIdx >= 0 ? (parseFloat(row[avIdx]) || 0) : cur;
+
+                if (!invData[code]) {
+                    invData[code] = { wh: [], av: 0, cur: 0 };
+                }
+                if (wh && invData[code].wh.indexOf(wh) === -1) {
+                    invData[code].wh.push(wh);
+                }
+                invData[code].av += av;
+                invData[code].cur += cur;
+                recordCount++;
+            }
+
+            var uniqueCodes = Object.keys(invData).length;
+            addLog('Inv', '库存记录: ' + recordCount + ', 唯一物料: ' + uniqueCodes);
+            setProgress('Inv', 100, '完成!');
+
+            // 更新按钮状态
+            if (bomData) {
+                document.getElementById('btnGenerate').innerHTML = '<span>&#9881;</span> 生成 bom_data.js（含库存）';
+            }
+        }
+
+        // ===== 生成最终文件 =====
+        document.getElementById('btnGenerate').addEventListener('click', function() {
+            if (!bomData) { alert('请先上传BOM物料清单'); return; }
+
+            // 合并库存数据
+            var finalData = JSON.parse(JSON.stringify(bomData)); // 深拷贝
+            if (invData) {
+                finalData.iv = {}; // 库存数据
+                finalData.ivv = invVersion; // 库存版本
+                for (var code in invData) {
+                    var d = invData[code];
+                    finalData.iv[code] = [d.wh.join(','), d.av, d.cur];
+                }
+                addLog('Bom', '已合并库存数据: ' + Object.keys(finalData.iv).length + ' 个物料');
+            }
+
+            var totalRel = 0;
+            for (var c in finalData.bc) totalRel += finalData.bc[c].length;
+
+            // 显示结果
+            document.getElementById('rParents').textContent = finalData.pl.length.toLocaleString();
+            document.getElementById('rChildren').textContent = finalData.cl.length.toLocaleString();
+            document.getElementById('rRelations').textContent = totalRel.toLocaleString();
+            document.getElementById('rInvRecords').textContent = invData ? Object.keys(invData).length.toLocaleString() : '0';
+            document.getElementById('rInvCodes').textContent = invData ? Object.keys(invData).length.toLocaleString() : '0';
+            document.getElementById('rInvVer').textContent = invVersion || '未上传';
+            document.getElementById('resultArea').classList.add('show');
+            document.getElementById('noteArea').style.display = 'block';
+
+            // 生成JS
+            var jsonStr = JSON.stringify(finalData);
+            generatedJs = 'const BOM_DATA = ' + jsonStr + ';\n';
+        });
+
+        // ===== 下载 =====
+        document.getElementById('btnDownload').addEventListener('click', function() {
+            if (!generatedJs) return;
+            var blob = new Blob([generatedJs], { type: 'application/javascript' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'bom_data.js';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
+    })();
+    </script>
+</body>
+</html>
